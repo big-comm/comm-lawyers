@@ -1,19 +1,44 @@
-# Maintainer: Tales A. Mendonça <talesam@gmail.com>
+# Maintainer: Leonardo Athayde <leoathayde@gmail.com>
+# Contributor: Tales A. Mendonça <talesam@gmail.com>
 
-pkgname=pkgbuild-template
-pkgdesc="Package template for Communitybig"
-# Uncomment and edit the following lines as needed
-#depends=('')
-#makedepends=('')
-#optdepends=('')
-#conflicts=('')
-#provides=('')
-#replaces=('')
+pkgname=comm-lawyers
+pkgdesc="Stack jurídica para advogados brasileiros — certificados digitais A1/A3, assinatura, WebSigner e acesso a tribunais"
 pkgver=$(date +%y.%m.%d)
 pkgrel=$(date +%H%M)
 arch=('any')
+url="https://github.com/xathay/big-advogados"
 license=('MIT')
-url="https://github.com/big-comm/${pkgname}"
+
+depends=(
+    'python'
+    'python-gobject'
+    'gtk4'
+    'libadwaita'
+    'python-pykcs11'
+    'python-pyudev'
+    'python-cryptography'
+    'pcsclite'
+    'ccid'
+    'opensc'
+    'nss'
+    'python-pikepdf'
+    'python-reportlab'
+    'python-pillow'
+    'python-asn1crypto'
+    'python-oscrypto'
+    'python-endesive'
+    'python-certifi'
+    'python-qrcode'
+)
+
+optdepends=(
+    'pcsc-tools: Diagnóstico de leitores PC/SC (pcsc_scan)'
+    'zenity: Diálogo de senha para WebSigner (alternativa: kdialog)'
+)
+
+provides=('big-certificados')
+conflicts=('big-certificados')
+
 source=("git+${url}.git")
 md5sums=('SKIP')
 
@@ -25,48 +50,63 @@ elif [ -e "pkgbuild.install" ]; then
 fi
 
 prepare() {
-    cd "${srcdir}/${pkgname}"
-    # Add any preparation steps here, if needed
-    # For example: patch -p1 < "${srcdir}/patch-file.patch"
+    cd "${srcdir}/big-advogados"
+    # No patches needed; upstream is already packaging-ready
 }
 
 build() {
-    cd "${srcdir}/${pkgname}"
-    # Add build steps here, if needed
-    # For example: make
-}
-
-check() {
-    cd "${srcdir}/${pkgname}"
-    # Add check/test steps here, if needed
-    # For example: make check
+    cd "${srcdir}/big-advogados"
+    # Pure Python — no compilation step
 }
 
 package() {
-    cd "${srcdir}/${pkgname}"
+    local _src="${srcdir}/big-advogados"
+    local _binname=big-certificados
+    local _appdir="${pkgdir}/usr/lib/${_binname}"
 
-    # Determine the correct source directory
-    if [ -d "${pkgname}" ]; then
-        srcdir="${srcdir}/${pkgname}/${pkgname}"
-    else
-        srcdir="${srcdir}/${pkgname}"
-    fi
+    # Python sources
+    install -dm755 "${_appdir}"
+    cp -a "${_src}/src" "${_appdir}/src"
+    find "${_appdir}" -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true
 
-    # Install files
-    local dirs=("usr" "etc" "opt")
-    for dir in "${dirs[@]}"; do
-        if [ -d "${srcdir}/${dir}" ]; then
-            cp -a "${srcdir}/${dir}" "${pkgdir}/"
-        fi
-    done
+    # Launcher script
+    install -dm755 "${pkgdir}/usr/bin"
+    cat > "${pkgdir}/usr/bin/${_binname}" << 'EOF'
+#!/usr/bin/env bash
+cd /usr/lib/big-certificados
+exec python3 -m src.main "$@"
+EOF
+    chmod 755 "${pkgdir}/usr/bin/${_binname}"
 
-    # Install license file if present
-    if [ -f "LICENSE" ]; then
-        install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
-    fi
+    # Desktop entry
+    install -Dm644 "${_src}/data/com.bigcertificados.desktop" \
+        "${pkgdir}/usr/share/applications/com.bigcertificados.desktop"
 
-    # Install documentation if present
-    if [ -f "README.md" ]; then
-        install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
-    fi
+    # Icons
+    install -Dm644 "${_src}/data/icons/bigcertificados.svg" \
+        "${pkgdir}/usr/share/icons/hicolor/scalable/apps/bigcertificados.svg"
+    install -Dm644 "${_src}/data/icons/bigcertificados-symbolic.svg" \
+        "${pkgdir}/usr/share/icons/hicolor/symbolic/apps/bigcertificados-symbolic.svg"
+
+    # Udev rules for A3 tokens
+    install -Dm644 "${_src}/data/udev/70-crypto-tokens.rules" \
+        "${pkgdir}/usr/lib/udev/rules.d/70-crypto-tokens.rules"
+
+    # Helper scripts
+    install -Dm755 "${_src}/scripts/install-pjeoffice-pro.sh" \
+        "${_appdir}/scripts/install-pjeoffice-pro.sh"
+    install -Dm755 "${_src}/scripts/pjeoffice-install-helper.sh" \
+        "${_appdir}/scripts/pjeoffice-install-helper.sh"
+    install -Dm755 "${_src}/scripts/pjeoffice-uninstall-helper.sh" \
+        "${_appdir}/scripts/pjeoffice-uninstall-helper.sh"
+    install -Dm755 "${_src}/scripts/pjeoffice-detect-uiscale.py" \
+        "${_appdir}/scripts/pjeoffice-detect-uiscale.py"
+
+    # License
+    install -Dm644 "${_src}/LICENSE" \
+        "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+
+    # Documentation
+    install -Dm644 "${_src}/README.md" \
+        "${pkgdir}/usr/share/doc/${pkgname}/README.md"
 }
